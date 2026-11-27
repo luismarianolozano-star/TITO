@@ -12,16 +12,63 @@
     <div id="espStatus">🔴 ESP32 desconectado</div>
   </div>
 
+  <!-- Botón flotante para abrir el Panel de Opciones -->
+  <button id="btnOpenSettings" style="position:absolute; top:15px; right:15px; background:#161b22; color:#00e5ff; border:1px solid #00e5ff; z-index:100;">
+    ⚙️ Opciones
+  </button>
+
   <canvas id="robotCanvas"></canvas>
 
   <div class="controls">
+    <button id="btnStopAlarm" style="display:none; background:#ff2222; color:white; font-size:16px;">🚨 APAGAR ALARMA</button>
     <button id="btnStartEar" style="background: #00ff88;">1. Activar Oído ("Tito")</button>
     <button id="btnStartCam" style="background: #ffaa00;">2. Activar Cámara</button>
+    <button id="btnExportMem" style="background: #a855f7; color: white;">⬇️ Guardar Memoria</button>
+    <button id="btnImportMem" style="background: #6366f1; color: white;">⬆️ Cargar Memoria</button>
     <button data-emotion="neutral">Neutral</button>
     <button data-emotion="happy">Feliz</button>
     <button data-emotion="angry">Enojado</button>
     <button data-emotion="surprised">Sorprendido</button>
   </div>
+
+   <!-- PANEL DE OPCIONES (Modal oculto por defecto) -->
+  <div id="settingsModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(13,17,23,0.95); z-index:999; color:#e6edf3; padding:25px; overflow-y:auto; font-family:sans-serif;">
+    <div style="max-width:450px; margin:0 auto; background:#161b22; padding:20px; border-radius:12px; border:1px solid #00e5ff;">
+      <h2 style="color:#00e5ff; margin-bottom:15px;">⚙️ Panel de Opciones</h2>
+
+      <label style="display:block; margin-bottom:12px;">
+        <input type="checkbox" id="chkEnableEsp"> Conectar al NodeMCU ESP32
+      </label>
+
+      <label style="display:block; margin-bottom:15px;">
+        IP del ESP32 en tu Wi-Fi:<br>
+        <input type="text" id="inpEspIp" placeholder="192.168.1.50" style="width:100%; padding:8px; margin-top:5px; border-radius:6px; border:1px solid #30363d; background:#0d1117; color:white;">
+      </label>
+
+      <label style="display:block; margin-bottom:15px;">
+        Nombre de activación (Wake Word):<br>
+        <input type="text" id="inpWakeWord" placeholder="tito" style="width:100%; padding:8px; margin-top:5px; border-radius:6px; border:1px solid #30363d; background:#0d1117; color:white;">
+      </label>
+
+      <div style="display:flex; gap:10px; margin-bottom:20px;">
+        <button id="btnSaveSettings" style="flex:1; background:#00ff88; color:#0d1117;">Guardar y Aplicar</button>
+        <button id="btnCloseSettings" style="background:#ff4444; color:white;">Cerrar</button>
+      </div>
+
+      <hr style="border-color:#30363d; margin-bottom:15px;">
+      <h3 style="color:#00e5ff; font-size:15px; margin-bottom:8px;">🗣️ Comandos rápidos de voz:</h3>
+      <ul style="font-size:13px; line-height:1.6; padding-left:18px; color:#8b949e;">
+        <li><b>Hardware:</b> "Enciende la luz" / "Apaga la luz"</li>
+        <li><b>Rostros:</b> "Recuerda mi cara, soy [Nombre]" / "¿Quién soy?"</li>
+        <li><b>Vigilancia:</b> "Activar alarma" / "Muestra las fotos" / "¿Hubo alguna alarma?"</li>
+        <li><b>Música:</b> "Pon canciones de [Banda]" / "Pon la 100" / "Sube el volumen"</li>
+        <li><b>Info:</b> "Noticias de deportes" / "Clima del fin de semana" / "¿Qué es [Tema]?"</li>
+        <li><b>Juegos:</b> "Juguemos a la trivia" / "Piedra papel o tijera" / "Adivina el número"</li>
+      </ul>
+    </div>
+  </div>
+
+
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

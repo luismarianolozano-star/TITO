@@ -1,13 +1,15 @@
 export class RobotFaceID {
-  constructor(videoElement, onPersonRecognized) {
+   constructor(videoElement, storage, onPersonRecognized) {
     this.video = videoElement;
+    this.storage = storage;
     this.onPersonRecognized = onPersonRecognized;
     this.modelsLoaded = false;
     this.currentPerson = null;
     this.lastGreeted = {}; // Para no saludar cada 2 segundos a la misma persona
 
-    // Cargar rostros guardados previamente en el navegador
-    this.knownFaces = this.loadFacesFromStorage();
+   
+ // Cargar rostros desde storage (o desde localStorage si storage no se pasó)
+    this.knownFaces = this.storage ? (this.storage.get('knownFaces') || []) : this.loadFacesFromStorage();
     this.faceMatcher = null;
     this.updateMatcher();
   }

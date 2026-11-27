@@ -1,5 +1,8 @@
+import { RobotGames } from './games.js'
+
 export class RobotBrain {
   constructor() {
+    this.games = new RobotGames();
     // Memoria persistente (recuerda datos aunque recargues la página)
     this.memory = {
       userName: localStorage.getItem('tito_userName') || null
@@ -103,15 +106,116 @@ export class RobotBrain {
     const input = this.normalize(rawInput);
     const activeUser = currentPerson || this.memory.userName;
 
-    // 1. Aprender rostro ("recuerda mi cara soy Juan", "aprende mi rostro me llamo Ana")
-    const learnFaceMatch = input.match(/(?:recuerda mi cara|aprende mi cara|memoriza mi rostro|soy|me llamo)\s+(?:soy\s+|me llamo\s+)?([a-z]+)/);
-    if ((input.includes("cara") || input.includes("rostro") || input.includes("conoceme")) && learnFaceMatch) {
-      const nameToLearn = learnFaceMatch[1];
+    // 1. Si hay un juego activo en curso, procesar el turno primero
+    if (this.games.isPlaying()) {
+      const gameReply = this.games.handleTurn(input);
+      if (gameReply) {
+        return { text: gameReply.text, emotion: gameReply.emotion, action: null };
+      }
+    }
+
+    // 2. Detectar pedidos para iniciar un juego o tirar dado/moneda
+    if (input.includes("tira una moneda") || input.includes("cara o cruz")) {
+      const res = this.games.start("moneda");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+    if (input.includes("tira un dado") || input.includes("tira el dado")) {
+      const res = this.games.start("dado");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+    if (input.includes("trivia") || input.includes("hazme una pregunta") || input.includes("preguntame algo")) {
+      const res = this.games.start("trivia");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+    if (input.includes("piedra papel o tijera") || input.includes("piedra, papel o tijera")) {
+      const res = this.games.start("rps");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+    if (input.includes("adivina el numero") || input.includes("adivinar un numero") || input.includes("juguemos a adivinar")) {
+      const res = this.games.start("guess");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+    if (input.includes("jugar") || input.includes("juguemos")) {
+      const res = this.games.start("menu");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+
+     // 1. Aprender rostro (detecta varias formas de pedirlo y toma siempre la última palabra como nombre)
+    if (
+      input.includes("recuerda mi cara") || 
+      input.includes("guarda mi cara") || 
+      input.includes("memoriza mi cara") || 
+      input.includes("recuerda mi rostro") || 
+      input.includes("aprende mi cara") || 
+      input.includes("conoceme")
+    ) {
+      // Extraer el nombre buscando después de "soy", "me llamo" o la última palabra de la frase
+      const words = input.split(" ");
+      const nameToLearn = words.at(-1);
+
+      // Verificar que haya dicho un nombre válido y no solo "cara" o "rostro"
+      const invalidWords = ["cara", "rostro", "conoceme", "mi", "soy", "llamo"];
+      if (!nameToLearn || invalidWords.includes(nameToLearn)) {
+        return {
+          text: "Claro, dime tu nombre. Por ejemplo: Tito, recuerda mi cara, soy Juan.",
+          emotion: "surprised",
+          action: null
+        };
+      }
+
       return {
         text: `Quédate quieto mirando a la cámara un segundo, ${nameToLearn}...`,
         emotion: "surprised",
         action: null,
         learnFaceName: nameToLearn
+      };
+    }
+    
+
+
+    // Activar modo vigilancia
+    if (input.includes("activar alarma") || input.includes("activa la alarma") || input.includes("modo vigilancia")) {
+      return {
+        text: "",
+        emotion: "angry",
+        action: null,
+        securityCommand: "arm"
+      };
+    }
+
+    // Desactivar modo vigilancia
+    if (input.includes("desactivar alarma") || input.includes("desactiva la alarma") || input.includes("apaga la alarma") || input.includes("soy yo")) {
+      return {
+        text: "",
+        emotion: "happy",
+        action: "ALARM_OFF",
+        securityCommand: "disarm"
+      };
+    }
+
+     // Ver fotos capturadas por la alarma
+    if (
+      input.includes("muestra las fotos") || 
+      input.includes("ver fotos") || 
+      input.includes("fotos de seguridad") || 
+      input.includes("foto del intruso") ||
+      input.includes("quien entro")
+    ) {
+      return {
+        text: "",
+        emotion: "surprised",
+        action: null,
+        securityCommand: "showPhotos"
+      };
+    }
+
+    // Cerrar galería de fotos por voz
+    if (input.includes("cierra las fotos") || input.includes("cerrar galeria") || input.includes("cierra la galeria")) {
+      return {
+        text: "Cerrando galería.",
+        emotion: "neutral",
+        action: null,
+        securityCommand: "hidePhotos"
       };
     }
 
@@ -185,6 +289,18 @@ export class RobotBrain {
         emotion: "happy",
         action: null,
         timer: { ms, label: `${amount} ${unit}` } // Enviamos datos del timer a main.js
+      };
+    }
+
+     // Buscar y reproducir canciones de una banda o artista específico
+    const artistMatch = input.match(/(?:pon|reproduce|escuchar)\s+(?:musica de|canciones de|temas de|algo de)\s+(.+)/);
+    if (artistMatch && artistMatch.at(1)) {
+      const artist = artistMatch.at(1).trim();
+      return {
+        text: `Buscando canciones de ${artist}...`,
+        emotion: "happy",
+        action: null,
+        musicCommand: { type: "artist", query: artist }
       };
     }
 
@@ -269,6 +385,20 @@ export class RobotBrain {
         emotion: "surprised",
         action: null,
         fetchNews: category // Ahora enviamos la categoría elegida
+      };
+    }
+
+
+    // Habilidad dinámica: Modo Enciclopedia ("que es...", "quien fue...", "busca sobre...")
+    const wikiMatch = input.match(/^(?:que es|que son|quien es|quien fue|quienes fueron|busca sobre|informacion sobre|explicame que es|definicion de)\s+(?:el\s+|la\s+|los\s+|las\s+|un\s+|una\s+)?(.+)/);
+    
+    if (wikiMatch && wikiMatch.at(1)) {
+      const topic = wikiMatch.at(1).trim();
+      return {
+        text: `Buscando información sobre ${topic} en mi enciclopedia...`,
+        emotion: "surprised",
+        action: null,
+        fetchWiki: topic
       };
     }
 

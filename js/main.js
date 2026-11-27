@@ -9,7 +9,9 @@ import { RobotNews } from './news.js'; // módulo de noticias
 import { RobotWeather } from './weather.js'; //clima
 import { RobotFaceID } from './faceId.js'; //rostro
 import { RobotJokes } from './jokes.js'; //chistes
-
+import { RobotWiki } from './wiki.js';//enciclopedia
+import { RobotSecurity } from './security.js';//seguridad
+import { RobotStorage } from './storage.js';
 
 // ⚠️ CAMBIA ESTA IP POR LA QUE TE MUESTRE EL MONITOR SERIE DE TU ESP32
 const ENABLE_ESP32 = false; 
@@ -19,13 +21,31 @@ const canvas = document.getElementById('robotCanvas');
 const micStatus = document.getElementById('micStatus');
 const espStatus = document.getElementById('espStatus');
 
+const storage = new RobotStorage();
 const face = new RobotFace(canvas);
-const brain = new RobotBrain();
+const brain = new RobotBrain(storage);
 const music = new RobotMusic(); // 2. Inicializar reproductor
 
 const news = new RobotNews(); // 2. Inicializar lector de noticias
 const weather = new RobotWeather(); //CLIMA
 const jokes = new RobotJokes();//chistes
+const wiki = new RobotWiki();//enciclopedia
+
+// 1. Registrar Service Worker para que sea instalable como App (PWA)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .then(() => console.log("📱 PWA lista para instalar"))
+    .catch(err => console.warn("Error registrando SW:", err));
+}
+
+// 2. Cargar configuración guardada (o valores por defecto)
+let savedConfig = JSON.parse(localStorage.getItem('tito_config')) || {
+  enableEsp: false,
+  espIp: "192.168.1.50",
+  wakeWord: "tito"
+};
+
+
 
 
 // 1. Inicializar conexión con ESP32
@@ -42,7 +62,31 @@ if (ENABLE_ESP32) {
 // 2. Inicializar cámara para seguimiento de ojos
 const vision = new RobotVision((normX, normY) => {
   face.lookAt(normX, normY);
+
+  // Si la alarma está armada y detecta movimiento:
+  if (security.isArmed && !security.alarmTriggered && !checkingIntruder) {
+    checkingIntruder = true;
+
+    // Esperar 1.5 segundos para dar tiempo a que faceId reconozca si es una cara guardada
+    setTimeout(() => {
+      checkingIntruder = false;
+      
+      // Si sigue armada y NO reconoció a ningún rostro guardado:
+      if (security.isArmed && !faceId.currentPerson) {
+        security.triggerAlarm();
+        btnStopAlarm.style.display = "inline-block"; // Mostrar botón rojo en pantalla
+        face.setEmotion("angry");
+        hardware.sendCommand("ALARM_ON"); // Enciende las luces en el ESP32
+        titoSpeak("¡Alerta! Persona no reconocida detectada.", "angry");
+      } else if (faceId.currentPerson) {
+        console.log(`✅ Movimiento ignorado: rostro conocido (${faceId.currentPerson})`);
+      }
+    }, 1500);
+  }
 });
+
+
+
 
 document.getElementById('btnStartCam').addEventListener('click', async (e) => {
   const ok = await vision.start();
@@ -70,10 +114,21 @@ const voice = new RobotVoice((isSpeaking) => {
 });
 
 // 2. Inicializar reconocimiento facial compartiendo la cámara de 'vision'
-const faceId = new RobotFaceID(vision.video, (recognizedName) => {
-  // Saludo espontáneo cuando ve a alguien conocido después de un rato
+const faceId = new RobotFaceID(vision.video, storage, (recognizedName) => {
+  // Si la alarma estaba sonando y reconoce a alguien guardado, la apaga sola
+  if (security.isArmed || security.alarmTriggered) {
+    security.disarm();
+    hardware.sendCommand("ALARM_OFF");
+    btnStopAlarm.style.display = "none";
+    titoSpeak(`Hola ${recognizedName}, te reconocí. Alarma desactivada.`, "happy");
+    return;
+  }
+
   titoSpeak(`¡Hola ${recognizedName}! Qué bueno verte de nuevo.`, "happy");
 });
+
+const security = new RobotSecurity(vision.video, storage);//seguridad
+let checkingIntruder = false;
 
 // Al activar la cámara, iniciamos también la carga de modelos faciales
 document.getElementById('btnStartCam').addEventListener('click', async (e) => {
@@ -111,14 +166,19 @@ const ear = new RobotEar(
 
     // 4. Ejecutar comandos de música si el cerebro lo pidió
     if (decision.musicCommand) {
-      if (decision.musicCommand.type === "play") {
+      if (decision.musicCommand.type === "artist") {
+        const reply = await music.searchAndPlayArtist(decision.musicCommand.query);
+        titoSpeak(reply, "happy");
+      } else if (decision.musicCommand.type === "play") {
         music.play(decision.musicCommand.track);
       } else if (decision.musicCommand.type === "stop") {
         music.stop();
       } else if (decision.musicCommand.type === "next") {
         music.next();
-       } else if (decision.musicCommand.type === "volume") music.changeVolume(decision.musicCommand.delta);
+      } else if (decision.musicCommand.type === "volume") {
+        music.changeVolume(decision.musicCommand.delta);
       }
+    }
     
       //noticias
     if (decision.fetchNews) {
@@ -131,6 +191,46 @@ const ear = new RobotEar(
       const forecast = await weather.getForecast(decision.fetchWeather);
       titoSpeak(forecast, "happy");
     }
+
+      //enciclopedia
+    if (decision.fetchWiki) {
+      const answer = await wiki.search(decision.fetchWiki);
+      titoSpeak(answer, "neutral");
+    }
+
+    //SEGURIDAD
+    if (decision.securityCommand === "arm") {
+      // Encender cámara y reconocimiento facial automáticamente
+      vision.start();
+      faceId.loadModels();
+      
+      const msg = security.arm(() => {
+        titoSpeak("Modo vigilancia armado. Detectando intrusos.", "angry");
+      });
+      titoSpeak(msg, "surprised");
+      return;
+    }
+
+    if (decision.securityCommand === "disarm") {
+      const msg = security.disarm();
+      hardware.sendCommand("ALARM_OFF"); // Apaga las luces en el ESP32
+      titoSpeak(msg, "happy");
+      return;
+    }
+
+    if (decision.securityCommand === "showPhotos") {
+      const msg = security.showGallery();
+      titoSpeak(msg, "surprised");
+      return;
+    }
+
+    if (decision.securityCommand === "hidePhotos") {
+      security.hideGallery();
+      titoSpeak(decision.text, "neutral");
+      return;
+    }
+
+
 
     if (decision.timer) {
       setTimeout(() => {
@@ -152,6 +252,79 @@ document.getElementById('btnStartEar').addEventListener('click', (e) => {
 document.querySelectorAll('button[data-emotion]').forEach(btn => {
   btn.addEventListener('click', () => face.setEmotion(btn.dataset.emotion));
 });
+
+const btnStopAlarm = document.getElementById('btnStopAlarm');
+
+// Al hacer clic en el botón rojo, apaga la alarma al instante
+btnStopAlarm.addEventListener('click', () => {
+  const msg = security.disarm();
+  hardware.sendCommand("ALARM_OFF");
+  btnStopAlarm.style.display = "none";
+  titoSpeak(msg, "happy");
+});
+
+// Guardar / Exportar memoria (en PC vincula directo; en celular descarga el .json)
+document.getElementById('btnExportMem').addEventListener('click', async () => {
+  if (storage.supportsDirectFile()) {
+    const linked = await storage.linkFile();
+    if (linked) {
+      refreshModulesFromStorage();
+      titoSpeak("Archivo vinculado en tu computadora.", "happy");
+      return;
+    }
+  }
+  storage.exportFile();
+  titoSpeak("Copia de memoria descargada.", "happy");
+});
+
+// Cargar / Importar archivo .json desde el celular o Google Drive
+document.getElementById('btnImportMem').addEventListener('click', async () => {
+  const ok = await storage.importFile();
+  if (ok) {
+    refreshModulesFromStorage();
+    titoSpeak("Memoria cargada correctamente. Ya recuerdo todo.", "happy");
+  }
+});
+
+
+// 3. Lógica del Panel de Opciones
+const settingsModal = document.getElementById('settingsModal');
+const chkEnableEsp = document.getElementById('chkEnableEsp');
+const inpEspIp = document.getElementById('inpEspIp');
+const inpWakeWord = document.getElementById('inpWakeWord');
+
+document.getElementById('btnOpenSettings').addEventListener('click', () => {
+  chkEnableEsp.checked = savedConfig.enableEsp;
+  inpEspIp.value = savedConfig.espIp;
+  inpWakeWord.value = savedConfig.wakeWord;
+  settingsModal.style.display = "block";
+});
+
+document.getElementById('btnCloseSettings').addEventListener('click', () => {
+  settingsModal.style.display = "none";
+});
+
+document.getElementById('btnSaveSettings').addEventListener('click', () => {
+  savedConfig = {
+    enableEsp: chkEnableEsp.checked,
+    espIp: inpEspIp.value.trim() || "192.168.1.50",
+    wakeWord: (inpWakeWord.value.trim() || "tito").toLowerCase()
+  };
+  localStorage.setItem('tito_config', JSON.stringify(savedConfig));
+  settingsModal.style.display = "none";
+  
+  // Recargar para aplicar nueva IP o palabra clave limpiamente
+  location.reload();
+});
+
+// Función auxiliar para actualizar los módulos al cargar un archivo nuevo
+function refreshModulesFromStorage() {
+  brain.memory.userName = storage.get('userName');
+  faceId.knownFaces = storage.get('knownFaces') || [];
+  faceId.updateMatcher();
+  security.intruderLogs = storage.get('securityLogs') || [];
+}
+
 
 function resize() {
   canvas.width = window.innerWidth;
