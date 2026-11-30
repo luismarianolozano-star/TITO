@@ -14,7 +14,7 @@ export class RobotMusic {
     this.defaultPlaylist = [
       { name: "música de ataque", url: "./music/ataque.mp3", isAnalyzable: true },
       { name: "rock", url: "./music/rock.mp3", isAnalyzable: true },
-      { name: "la 100", url: "https://27603.live.streamtheworld.com/FM999_56AAC.aac?dist=la100_other_app_webplayer&tdsdk=js-2.9&swm=false&pname=TDSdk&pversion=2.9&banners=none&burst-time=15&sbmid=f61a5b5c-d1be-451b-9781-9ca85fb60bb1", isAnalyzable: false }
+      { name: "la 100", url: "https://24423.live.streamtheworld.com/FM999_56AAC.aac?dist=la100_other_app_webplayer&tdsdk=js-2.9&swm=false&pname=TDSdk&pversion=2.9&banners=none&burst-time=15&sbmid=f738ba22-77ec-4a94-82bc-d750acbfad09", isAnalyzable: false }
     ];
 
     // Playlist activa (empieza con la base, pero se reemplaza si pides una banda)
