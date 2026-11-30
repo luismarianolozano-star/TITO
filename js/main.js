@@ -317,6 +317,22 @@ document.getElementById('btnSaveSettings').addEventListener('click', () => {
   location.reload();
 });
 
+// Al tocar la cara de Tito en la pantalla, baja la música temporalmente para escucharte bien
+canvas.addEventListener('click', () => {
+  if (music.isPlaying) {
+    music.duckVolume(true); // Baja la música al mínimo
+    statusDiv.style.opacity = "1";
+    micStatus.textContent = "👂 Bajé la música, dime...";
+    
+    // Si en 6 segundos no dijiste nada, vuelve a subir la música normal
+    setTimeout(() => {
+      if (!voice.synth.speaking && music.isPlaying) {
+        music.duckVolume(false);
+      }
+    }, 6000);
+  }
+});
+
 // Función auxiliar para actualizar los módulos al cargar un archivo nuevo
 function refreshModulesFromStorage() {
   brain.memory.userName = storage.get('userName');

@@ -114,10 +114,13 @@ export class RobotMusic {
       .catch(err => console.error("Error al reproducir:", err));
   }
 
-  stop() {
+   stop() {
     this.audio.pause();
+    this.audio.currentTime = 0;
+    this.audio.src = ""; // Libera el flujo de audio por completo
     this.isPlaying = false;
   }
+
 
   next() {
     if (this.playlist.length === 0) return;
@@ -133,8 +136,9 @@ export class RobotMusic {
   }
 
   duckVolume(isSpeaking) {
-    if (this.isPlaying) {
-      this.audio.volume = isSpeaking ? Math.min(0.1, this.baseVolume) : this.baseVolume;
+    // Solo bajar volumen si realmente está reproduciendo música activa
+    if (this.isPlaying && !this.audio.paused) {
+      this.audio.volume = isSpeaking ? Math.min(0.08, this.baseVolume) : this.baseVolume;
     }
   }
 
