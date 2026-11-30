@@ -105,10 +105,11 @@ function titoSpeak(text, emotion = 'happy') {
 
 const voice = new RobotVoice((isSpeaking) => {
   face.setSpeaking(isSpeaking);
-  music.duckVolume(isSpeaking); // 3. Bajar música automáticamente cuando Tito habla
+  music.duckVolume(isSpeaking);
   
   if (!isSpeaking) {
     face.setEmotion('neutral');
+    music.duckVolume(false); // Fuerza restauración del volumen al 80%
     ear.start();
   }
 });
@@ -317,17 +318,21 @@ document.getElementById('btnSaveSettings').addEventListener('click', () => {
   location.reload();
 });
 
+let duckTimer = null;
 // Al tocar la cara de Tito en la pantalla, baja la música temporalmente para escucharte bien
-canvas.addEventListener('click', () => {
-  if (music.isPlaying) {
-    music.duckVolume(true); // Baja la música al mínimo
-    statusDiv.style.opacity = "1";
+canvas.addEventListener('pointerdown', () => {
+  // Verificar directamente si hay audio sonando en este momento
+  if (!music.audio.paused) {
+    music.duckVolume(true); // Baja la música al 8% para escucharte
     micStatus.textContent = "👂 Bajé la música, dime...";
     
-    // Si en 6 segundos no dijiste nada, vuelve a subir la música normal
-    setTimeout(() => {
-      if (!voice.synth.speaking && music.isPlaying) {
-        music.duckVolume(false);
+    // Reiniciar el temporizador si tocas la pantalla varias veces
+    if (duckTimer) clearTimeout(duckTimer);
+    
+    duckTimer = setTimeout(() => {
+      if (!voice.synth.speaking && !music.audio.paused) {
+        music.duckVolume(false); // Restaura el volumen al 80%
+        micStatus.textContent = "🟢 Escuchando ('Tito...')";
       }
     }, 6000);
   }

@@ -1,7 +1,7 @@
 export class RobotMusic {
   constructor() {
     this.audio = new Audio();
-    this.baseVolume = 0.5;
+    this.baseVolume = 0.8; // Volumen normal potente al 80%
     this.audio.volume = this.baseVolume;
     this.currentIndex = 0;
     this.isPlaying = false;
@@ -93,7 +93,7 @@ export class RobotMusic {
     return this.playlist.at(this.currentIndex).name;
   }
 
-  playCurrentTrack() {
+ playCurrentTrack() {
     const track = this.playlist.at(this.currentIndex);
     if (!track) return;
 
@@ -107,17 +107,22 @@ export class RobotMusic {
       this.audio.removeAttribute("crossOrigin");
     }
 
-    console.log("🎵 Sonando:", track.name);
+    // Asegurar que arranque siempre con el volumen normal
+    this.audio.volume = this.baseVolume;
     this.audio.src = track.url;
     this.audio.play()
-      .then(() => { this.isPlaying = true; })
+      .then(() => { 
+        this.isPlaying = true; 
+        this.audio.volume = this.baseVolume;
+      })
       .catch(err => console.error("Error al reproducir:", err));
   }
 
-   stop() {
+  stop() {
     this.audio.pause();
     this.audio.currentTime = 0;
-    this.audio.src = ""; // Libera el flujo de audio por completo
+    this.audio.removeAttribute("src"); // Limpia la fuente sin generar errores
+    this.audio.load();                 // Fuerza al navegador a liberar el canal de audio
     this.isPlaying = false;
   }
 
@@ -130,15 +135,15 @@ export class RobotMusic {
   }
 
   changeVolume(delta) {
-    this.baseVolume = Math.min(1.0, Math.max(0.1, this.baseVolume + delta));
+    this.baseVolume = Math.min(1.0, Math.max(0.15, this.baseVolume + delta));
     this.audio.volume = this.baseVolume;
     return Math.round(this.baseVolume * 100);
   }
 
-  duckVolume(isSpeaking) {
-    // Solo bajar volumen si realmente está reproduciendo música activa
-    if (this.isPlaying && !this.audio.paused) {
-      this.audio.volume = isSpeaking ? Math.min(0.08, this.baseVolume) : this.baseVolume;
+  duckVolume(isLow) {
+    // Revisa directamente si el elemento de audio está activo
+    if (!this.audio.paused) {
+      this.audio.volume = isLow ? 0.08 : this.baseVolume;
     }
   }
 
