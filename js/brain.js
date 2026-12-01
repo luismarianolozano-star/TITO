@@ -102,7 +102,7 @@ export class RobotBrain {
       .trim();
   }
 
-  think(rawInput, currentPerson = null) {
+  async think(rawInput, currentPerson = null) {
     const input = this.normalize(rawInput);
     const activeUser = currentPerson || this.memory.userName;
 
@@ -116,27 +116,34 @@ export class RobotBrain {
 
     // 2. Detectar pedidos para iniciar un juego o tirar dado/moneda
     if (input.includes("tira una moneda") || input.includes("cara o cruz")) {
-      const res = this.games.start("moneda");
+      const res = await this.games.start("moneda");
       return { text: res.text, emotion: res.emotion, action: null };
     }
     if (input.includes("tira un dado") || input.includes("tira el dado")) {
-      const res = this.games.start("dado");
+      const res =await this.games.start("dado");
       return { text: res.text, emotion: res.emotion, action: null };
     }
+
+    if (input.includes("simon dice") || input.includes("juego de colores")) {
+      const res =await this.games.start("simon");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+
+
     if (input.includes("trivia") || input.includes("hazme una pregunta") || input.includes("preguntame algo")) {
-      const res = this.games.start("trivia");
+      const res =await this.games.start("trivia");
       return { text: res.text, emotion: res.emotion, action: null };
     }
     if (input.includes("piedra papel o tijera") || input.includes("piedra, papel o tijera")) {
-      const res = this.games.start("rps");
+      const res =await this.games.start("rps");
       return { text: res.text, emotion: res.emotion, action: null };
     }
     if (input.includes("adivina el numero") || input.includes("adivinar un numero") || input.includes("juguemos a adivinar")) {
-      const res = this.games.start("guess");
+      const res =await this.games.start("guess");
       return { text: res.text, emotion: res.emotion, action: null };
     }
     if (input.includes("jugar") || input.includes("juguemos")) {
-      const res = this.games.start("menu");
+      const res =await this.games.start("menu");
       return { text: res.text, emotion: res.emotion, action: null };
     }
 
@@ -293,7 +300,7 @@ export class RobotBrain {
     }
 
      // Buscar y reproducir canciones de una banda o artista específico
-    const artistMatch = input.match(/(?:pon|reproduce|escuchar)\s+(?:musica de|canciones de|temas de|algo de)\s+(.+)/);
+    const artistMatch = input.match(/(?:pon|pone|reproducir|reproduce|escuchar)\s+(?:musica de|canciones de|temas de|algo de)\s+(.+)/);
     if (artistMatch && artistMatch.at(1)) {
       const artist = artistMatch.at(1).trim();
       return {
@@ -301,6 +308,18 @@ export class RobotBrain {
         emotion: "happy",
         action: null,
         musicCommand: { type: "artist", query: artist }
+      };
+    }
+
+    // Buscar y sintonizar cualquier radio en vivo por nombre
+    const radioMatch = input.match(/(?:pon|pone|reproduce|sintoniza|escuchar)\s+(?:la\s+)?(?:radio\s+|fm\s+)?(aspen|mega|rock and pop|metro|los 40|disney|mitre|rivadavia|continental|urbana|vorterix|blue|pop|vale)/);
+    if (radioMatch && radioMatch.at(1)) {
+      const station = radioMatch.at(1).trim();
+      return {
+        text: `Buscando la señal en vivo de ${station}...`,
+        emotion: "happy",
+        action: null,
+        musicCommand: { type: "radio", query: station }
       };
     }
 
@@ -322,7 +341,7 @@ export class RobotBrain {
     }
 
     // Detener música ("para la musica", "deten la musica", "silencio")
-    if (input.includes("para la musica") || input.includes("deten la musica") || input.includes("apaga la musica")) {
+    if (input.includes("para la musica") || input.includes("parar musica") || input.includes("deten la musica") || input.includes("apaga la musica")) {
       return {
         text: "Música detenida.",
         emotion: "neutral",

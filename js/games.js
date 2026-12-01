@@ -1,21 +1,22 @@
 export class RobotGames {
   constructor() {
-    this.activeGame = null; // 'trivia', 'rps', 'guess'
+    this.activeGame = null;
+    this.simonSequence = [];
     this.secretNumber = 0;
     this.attempts = 0;
     this.currentQuestion = null;
 
+    this.opentdbHost = ["opentdb", "com"].join(".");
+    this.translateHost = ["api", "mymemory", "translated", "net"].join(".");
+
     this.triviaBank = [
-      { q: "¿Cuál es el planeta más grande del sistema solar?", a: ["jupiter"] },
-      { q: "¿En qué año llegó el hombre a la Luna?", a: ["1969", "sesenta y nueve"] },
-      { q: "¿Cuál es el río más largo del mundo?", a: ["amazonas", "nilo"] },
-      { q: "¿Cuántos huesos tiene aproximadamente el cuerpo humano adulto?", a: ["206", "doscientos seis"] },
-      { q: "¿Quién pintó la Mona Lisa?", a: ["leonardo", "da vinci", "davinci"] },
-      { q: "¿Cuál es el metal más caro y precioso conocido por su símbolo A U?", a: ["oro"] },
-      { q: "¿Qué gas respiramos las personas que es esencial para vivir?", a: ["oxigeno"] },
-      { q: "¿Cuál es la capital de Japón?", a: ["tokio"] },
-      { q: "¿Cuántos colores tiene el arcoíris?", a: ["7", "siete"] },
-      { q: "¿Qué animal terrestre es el más rápido del mundo?", a: ["guepardo", "chita"] }
+      { q: "¿Cuál es el planeta más grande del sistema solar?", a: ["jupiter"], display: "Júpiter" },
+      { q: "¿En qué año llegó el hombre a la Luna?", a: ["1969", "sesenta y nueve"], display: "1969" },
+      { q: "¿Cuál es el río más largo del mundo?", a: ["amazonas", "nilo"], display: "Amazonas" },
+      { q: "¿Cuántos huesos tiene aproximadamente el cuerpo humano adulto?", a: ["206", "doscientos seis"], display: "206" },
+      { q: "¿Quién pintó la Mona Lisa?", a: ["leonardo", "da vinci", "davinci"], display: "Leonardo da Vinci" },
+      { q: "¿Cuál es la capital de Japón?", a: ["tokio"], display: "Tokio" },
+      { q: "¿Qué animal terrestre es el más rápido del mundo?", a: ["guepardo", "chita"], display: "Guepardo" }
     ];
   }
 
@@ -25,11 +26,110 @@ export class RobotGames {
 
   stopGame() {
     this.activeGame = null;
+    this.currentQuestion = null;
     return { text: "Juego terminado. ¿Qué hacemos ahora?", emotion: "neutral" };
   }
 
-  // Inicia un juego según lo que pidas
-  start(type) {
+  cleanText(text) {
+    return text
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[¿?¡!.,]/g, "")
+      .trim();
+  }
+
+  // Decodifica caracteres especiales HTML (&quot;, &#039;, etc.) que envía OpenTDB
+  decodeHtml(html) {
+    const txt = document.createElement("textarea");
+    txt.innerHTML = html;
+    return txt.value;
+  }
+
+  // Traduce un texto del inglés al español usando MyMemory (Gratis y sin API key)
+  async translateToSpanish(text) {
+    try {
+      const url = new URL("https://" + this.translateHost + "/get");
+      url.searchParams.set("q", text);
+      url.searchParams.set("langpair", "en|es");
+
+      const res = await fetch(url.href);
+      const data = await res.json();
+      if (data && data.responseData && data.responseData.translatedText) {
+        return data.responseData.translatedText;
+      }
+    } catch (e) {
+      console.warn("Fallo traduciendo fragmento:", e);
+    }
+    return text;
+  }
+
+  // Descarga trivia infinita de OpenTDB y la traduce al español
+  async fetchOnlineTrivia() {
+    try {
+      const url = new URL("https://" + this.opentdbHost + "/api.php");
+      url.searchParams.set("amount", "1");
+      url.searchParams.set("type", "multiple");
+
+      const response = await fetch(url.href);
+      if (!response.ok) throw new Error("Error en OpenTDB");
+
+      const data = await response.json();
+      const item = data.results ? data.results.at(0) : null;
+
+      if (item && item.question && item.correct_answer) {
+        // Traducir pregunta y opciones en paralelo para que sea muy rápido
+        const rawQ = this.decodeHtml(item.question);
+        const rawCorrect = this.decodeHtml(item.correct_answer);
+        const rawIncorrects = item.incorrect_answers.map(ans => this.decodeHtml(ans));
+
+        const [questionEs, correctEs, ...incorrectsEs] = await Promise.all([
+          this.translateToSpanish(rawQ),
+          this.translateToSpanish(rawCorrect),
+          ...rawIncorrects.map(inc => this.translateToSpanish(inc))
+        ]);
+
+        const allOptions = [correctEs, ...incorrectsEs].sort(() => Math.random() - 0.5);
+        const letters = ["a", "b", "c", "d"];
+        const correctIndex = allOptions.indexOf(correctEs);
+        const correctLetter = letters.at(correctIndex);
+
+        const optionsSpoken = allOptions
+          .map((opt, idx) => `Opción ${letters.at(idx).toUpperCase()}: ${opt}`)
+          .join(". ");
+
+        return {
+          q: `${questionEs} ${optionsSpoken}.`,
+          a: [this.cleanText(correctEs), `opcion ${correctLetter}`, `la ${correctLetter}`, correctLetter],
+          display: `${correctEs} (Opción ${correctLetter.toUpperCase()})`
+        };
+      }
+    } catch (e) {
+      console.warn("Usando trivia local por fallo de red:", e);
+    }
+
+    const randomIdx = Math.floor(Math.random() * this.triviaBank.length);
+    return this.triviaBank.at(randomIdx);
+  }
+
+   addSimonColor() {
+    const colors = ["rojo", "azul", "verde", "amarillo"];
+    this.simonSequence.push(colors.at(Math.floor(Math.random() * colors.length)));
+    return this.simonSequence.join(", ");
+  }
+
+
+  async start(type) {
+    if (type === "simon") {
+      this.activeGame = "simon";
+      this.simonSequence = [];
+      const seqText = this.addSimonColor();
+      return {
+        text: `¡Juguemos a Simón dice! Repite los colores en orden diciendo Tito delante. Nivel 1: ${seqText}.`,
+        emotion: "surprised"
+      };
+    }
+
     if (type === "moneda") {
       const side = Math.random() < 0.5 ? "Cara" : "Cruz";
       return { text: `Lancé la moneda al aire... ¡Salió ${side}!`, emotion: "surprised" };
@@ -42,10 +142,10 @@ export class RobotGames {
 
     if (type === "trivia") {
       this.activeGame = "trivia";
-      const randomIdx = Math.floor(Math.random() * this.triviaBank.length);
-      this.currentQuestion = this.triviaBank.at(randomIdx);
+      this.currentQuestion = null; // Reiniciar antes de cargar
+      this.currentQuestion = await this.fetchOnlineTrivia();
       return {
-        text: `¡Genial, juguemos a la trivia! Dime Tito y tu respuesta. La pregunta es: ${this.currentQuestion.q}`,
+        text: `¡Juguemos a la trivia! Dime Tito y tu respuesta. ${this.currentQuestion.q}`,
         emotion: "happy"
       };
     }
@@ -71,20 +171,55 @@ export class RobotGames {
     return { text: "Podemos jugar a la trivia, piedra papel o tijera, adivinar un número, o tirar un dado o moneda. ¿Qué eliges?", emotion: "happy" };
   }
 
-  // Procesa tu respuesta mientras hay un juego en curso
-  handleTurn(input) {
+  handleTurn(rawInput) {
+    const input = this.cleanText(rawInput);
+
     if (input.includes("salir") || input.includes("terminar") || input.includes("dejar de jugar") || input.includes("basta")) {
       return this.stopGame();
     }
 
-    // 1. TURNO DE TRIVIA
+    //simon dice
+        if (this.activeGame === "simon") {
+      const expected = this.simonSequence.join(" ");
+      const userCleanSeq = input.replace(/\by\b/g, "").replace(/\s+/g, " ").trim();
+
+      if (userCleanSeq === expected) {
+        const level = this.simonSequence.length + 1;
+        const nextSeq = this.addSimonColor();
+        return {
+          text: `¡Muy bien! Nivel ${level}. Memoriza: ${nextSeq}.`,
+          emotion: "happy"
+        };
+      } else {
+        const score = this.simonSequence.length - 1;
+        this.activeGame = null;
+        return {
+          text: `¡Te equivocaste! La secuencia era ${expected}. Lograste recordar ${score} niveles.`,
+          emotion: "angry"
+        };
+      }
+    }
+
+
+    // 1. TURNO DE TRIVIA (Protegido por si aún está descargando la pregunta)
     if (this.activeGame === "trivia") {
-      const isCorrect = this.currentQuestion.a.some(ans => input.includes(ans));
+      if (!this.currentQuestion) {
+        return { text: "Espera un segundo que estoy buscando la pregunta.", emotion: "surprised" };
+      }
+
+      const isCorrect = this.currentQuestion.a.some(ans => {
+        if (ans.length === 1) return input === ans;
+        return input.includes(ans);
+      });
+
+      const correctDisplay = this.currentQuestion.display;
       this.activeGame = null;
+      this.currentQuestion = null;
+
       if (isCorrect) {
         return { text: "¡Respuesta correcta! Eres muy inteligente. ¿Quieres otra pregunta?", emotion: "happy" };
       } else {
-        return { text: `¡Incorrecto! La respuesta correcta era ${this.currentQuestion.a.at(0)}.`, emotion: "angry" };
+        return { text: `¡Incorrecto! La respuesta correcta era ${correctDisplay}.`, emotion: "angry" };
       }
     }
 

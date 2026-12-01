@@ -97,11 +97,26 @@ document.getElementById('btnStartCam').addEventListener('click', async (e) => {
 });
 
 // 3. Voz y oído
+let speakSafetyTimer = null;
+
 function titoSpeak(text, emotion = 'happy') {
   face.setEmotion(emotion);
   ear.pause();
   voice.speak(text);
+
+  // Seguro de respaldo: calcular duración estimada y reactivar oído pase lo que pase
+  if (speakSafetyTimer) clearTimeout(speakSafetyTimer);
+  const estimatedMs = Math.max(2500, text.length * 85);
+  
+  speakSafetyTimer = setTimeout(() => {
+    if (!voice.synth.speaking) {
+      face.setEmotion('neutral');
+      music.duckVolume(false);
+      ear.start();
+    }
+  }, estimatedMs);
 }
+
 
 const voice = new RobotVoice((isSpeaking) => {
   face.setSpeaking(isSpeaking);
@@ -145,7 +160,7 @@ const ear = new RobotEar(
   "tito",
   async (command) => {
     // Pasamos 'faceId.currentPerson' al cerebro para que sepa con quién habla
-    const decision = brain.think(command, faceId.currentPerson);
+    const decision = await brain.think(command, faceId.currentPerson);
     titoSpeak(decision.text, decision.emotion);
 
     // 3. Si le pediste que memorice tu rostro
@@ -167,7 +182,10 @@ const ear = new RobotEar(
 
     // 4. Ejecutar comandos de música si el cerebro lo pidió
     if (decision.musicCommand) {
-      if (decision.musicCommand.type === "artist") {
+      if (decision.musicCommand.type === "radio") {
+        const reply = await music.searchAndPlayRadio(decision.musicCommand.query);
+        titoSpeak(reply, "happy");
+      } else if (decision.musicCommand.type === "artist") {
         const reply = await music.searchAndPlayArtist(decision.musicCommand.query);
         titoSpeak(reply, "happy");
       } else if (decision.musicCommand.type === "play") {

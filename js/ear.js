@@ -4,66 +4,82 @@ export class RobotEar {
     this.onCommandDetected = onCommandDetected;
     this.onStatusChange = onStatusChange;
     this.isListening = false;
-    this.isPaused = false; // Para silenciarlo mientras el robot habla
+    this.isPaused = false;
+    this.hadNetworkError = false;
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    
-    if (!SpeechRecognition) {
-      alert("Tu navegador no soporta reconocimiento de voz. Usa Google Chrome.");
-      return;
-    }
+    if (!SpeechRecognition) return;
 
     this.recognition = new SpeechRecognition();
     this.recognition.lang = 'es-AR';
-    this.recognition.continuous = true;     // Escucha continua
-    this.recognition.interimResults = false; // Solo frases completas
+    this.recognition.continuous = true;
+    this.recognition.interimResults = false;
 
     this.setupEvents();
+
+    // Vigilante de seguridad: revive el micrófono solo si no está esperando recuperación de red
+    setInterval(() => {
+      if (!this.isPaused && !this.isListening && !this.hadNetworkError) {
+        try {
+          this.recognition.start();
+        } catch (e) {}
+      }
+    }, 3500);
   }
 
   setupEvents() {
     this.recognition.onstart = () => {
       this.isListening = true;
+      this.hadNetworkError = false;
       if (this.onStatusChange) this.onStatusChange(true);
     };
 
     this.recognition.onresult = (event) => {
-      // Tomar la última frase detectada
       const lastIndex = event.results.length - 1;
-      const transcript = event.results[lastIndex][0].transcript.trim().toLowerCase();
+      const rawTranscript = event.results[lastIndex][0].transcript.trim().toLowerCase();
       
-      console.log("Escuchado:", transcript);
+      const cleanTranscript = rawTranscript.replace(/[.,¿?¡!]/g, "");
+      console.log("👂 Escuchado:", cleanTranscript);
 
-      // Verificar si dijiste el nombre del robot
-      if (transcript.includes(this.wakeWord)) {
-        // Extraer lo que dijiste después de "tito"
-        const parts = transcript.split(this.wakeWord);
-        const command = parts[parts.length - 1].trim();
-        
+      const aliases = this.wakeWord === "tito" 
+        ? ["tito", "tita", "tipo"] 
+        : [this.wakeWord];
+
+      const matchedWord = aliases.find(word => cleanTranscript.includes(word));
+
+      if (matchedWord) {
+        const parts = cleanTranscript.split(matchedWord);
+        const command = parts.slice(1).join(matchedWord).trim();
         this.onCommandDetected(command);
       }
     };
 
-    // Reiniciar automáticamente si el navegador corta la escucha por silencio
     this.recognition.onend = () => {
       this.isListening = false;
       if (this.onStatusChange) this.onStatusChange(false);
 
       if (!this.isPaused) {
+        // Si hubo microcorte de red al bajar música, esperar 2 segundos antes de reintentar
+        const delay = this.hadNetworkError ? 2000 : 250;
+
         setTimeout(() => {
-          try {
-            this.recognition.start();
-          } catch (e) {
-            // Evitar error si ya estaba iniciando
+          this.hadNetworkError = false;
+          if (!this.isPaused && !this.isListening) {
+            try {
+              this.recognition.start();
+            } catch (e) {}
           }
-        }, 300);
+        }, delay);
       }
     };
 
     this.recognition.onerror = (event) => {
-        // Ignorar el aviso normal cuando hay silencio prolongado
-      if (event.error !== 'no-speech') {
-      console.warn("Error de micrófono:", event.error);
+      if (event.error === 'network') {
+        this.hadNetworkError = true;
+        return; // Ignora el aviso en consola y activa la espera de 2 segundos
+      }
+      if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        console.warn("Aviso de micrófono:", event.error);
       }
     };
   }
@@ -73,14 +89,14 @@ export class RobotEar {
     if (!this.isListening) {
       try {
         this.recognition.start();
-      } catch (e) {
-        console.warn(e);
-      }
+      } catch (e) {}
     }
   }
 
   pause() {
     this.isPaused = true;
-    this.recognition.stop();
+    try {
+      this.recognition.stop();
+    } catch (e) {}
   }
 }
