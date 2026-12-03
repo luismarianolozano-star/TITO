@@ -2,6 +2,9 @@ export class RobotGames {
   constructor() {
     this.activeGame = null;
     this.simonSequence = [];
+    this.mathAnswer = 0;
+    this.mathStartTime = 0;
+    this.mathScore = 0;
     this.secretNumber = 0;
     this.attempts = 0;
     this.currentQuestion = null;
@@ -118,6 +121,16 @@ export class RobotGames {
     return this.simonSequence.join(", ");
   }
 
+    generateMathChallenge() {
+    const a = Math.floor(Math.random() * 20) + 5;
+    const b = Math.floor(Math.random() * 15) + 3;
+    const isSum = Math.random() > 0.4;
+    this.mathAnswer = isSum ? (a + b) : (a * 2 + b);
+    this.mathStartTime = Date.now();
+    return isSum ? `¿Cuánto es ${a} más ${b}?` : `¿Cuánto es el doble de ${a}, más ${b}?`;
+  }
+
+
 
   async start(type) {
     if (type === "simon") {
@@ -127,6 +140,16 @@ export class RobotGames {
       return {
         text: `¡Juguemos a Simón dice! Repite los colores en orden diciendo Tito delante. Nivel 1: ${seqText}.`,
         emotion: "surprised"
+      };
+    }
+
+    if (type === "math") {
+      this.activeGame = "math";
+      this.mathScore = 0;
+      const q = this.generateMathChallenge();
+      return {
+        text: `¡Reto de cálculo rápido! Responde lo más veloz que puedas. ${q}`,
+        emotion: "happy"
       };
     }
 
@@ -177,6 +200,35 @@ export class RobotGames {
     if (input.includes("salir") || input.includes("terminar") || input.includes("dejar de jugar") || input.includes("basta")) {
       return this.stopGame();
     }
+
+    //MATEMATICAS
+        if (this.activeGame === "math") {
+      const numMatch = input.match(/\d+/);
+      if (!numMatch) return { text: "Dime el número del resultado, o di salir.", emotion: "surprised" };
+
+      const userNum = parseInt(numMatch.at(0));
+      const seconds = ((Date.now() - this.mathStartTime) / 1000).toFixed(1);
+
+      if (userNum === this.mathAnswer) {
+        this.mathScore++;
+        const nextQ = this.generateMathChallenge();
+        return {
+          text: `¡Correcto en ${seconds} segundos! Llevas ${this.mathScore} puntos. Siguiente: ${nextQ}`,
+          emotion: "happy"
+        };
+      } else {
+        const finalScore = this.mathScore;
+        const rightAns = this.mathAnswer;
+        this.activeGame = null;
+        return {
+          text: `¡Incorrecto! Era ${rightAns}. Terminaste con ${finalScore} puntos.`,
+          emotion: "angry"
+        };
+      }
+    }
+
+
+
 
     //simon dice
         if (this.activeGame === "simon") {

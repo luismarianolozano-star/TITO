@@ -12,6 +12,7 @@ import { RobotJokes } from './jokes.js'; //chistes
 import { RobotWiki } from './wiki.js';//enciclopedia
 import { RobotSecurity } from './security.js';//seguridad
 import { RobotStorage } from './storage.js';
+import { RobotMessages } from './messages.js'; //mensajes guaradados
 
 // ⚠️ CAMBIA ESTA IP POR LA QUE TE MUESTRE EL MONITOR SERIE DE TU ESP32
 const ENABLE_ESP32 = false; 
@@ -22,6 +23,7 @@ const micStatus = document.getElementById('micStatus');
 const espStatus = document.getElementById('espStatus');
 
 const storage = new RobotStorage();
+const messages = new RobotMessages(storage);
 const face = new RobotFace(canvas);
 const brain = new RobotBrain(storage);
 const music = new RobotMusic(); // 2. Inicializar reproductor
@@ -131,7 +133,7 @@ const voice = new RobotVoice((isSpeaking) => {
 
 // 2. Inicializar reconocimiento facial compartiendo la cámara de 'vision'
 const faceId = new RobotFaceID(vision.video, storage, (recognizedName) => {
-  // Si la alarma estaba sonando y reconoce a alguien guardado, la apaga sola
+  // Si la alarma estaba sonando, desactivarla primero
   if (security.isArmed || security.alarmTriggered) {
     security.disarm();
     hardware.sendCommand("ALARM_OFF");
@@ -140,8 +142,16 @@ const faceId = new RobotFaceID(vision.video, storage, (recognizedName) => {
     return;
   }
 
+  // Revisar si hay recados guardados para esta persona o "para todos"
+  const pendingMsg = messages.checkForPerson(recognizedName);
+  if (pendingMsg) {
+    titoSpeak(`¡Hola ${recognizedName}! ${pendingMsg}`, "surprised");
+    return;
+  }
+
   titoSpeak(`¡Hola ${recognizedName}! Qué bueno verte de nuevo.`, "happy");
 });
+
 
 const security = new RobotSecurity(vision.video, storage);//seguridad
 let checkingIntruder = false;
@@ -216,6 +226,18 @@ const ear = new RobotEar(
       const answer = await wiki.search(decision.fetchWiki);
       titoSpeak(answer, "neutral");
     }
+
+    //mensaje guardado
+    if (decision.newMessage) {
+  const reply = messages.addMessage(
+    decision.newMessage.target,
+    decision.newMessage.content,
+    decision.newMessage.sender
+  );
+  titoSpeak(reply, "happy");
+  return;
+  }
+
 
     //SEGURIDAD
     if (decision.securityCommand === "arm") {

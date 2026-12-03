@@ -4,7 +4,8 @@ export class RobotStorage {
     this.data = {
       userName: localStorage.getItem('tito_userName') || null,
       knownFaces: JSON.parse(localStorage.getItem('tito_known_faces') || '[]'),
-      securityLogs: JSON.parse(localStorage.getItem('tito_security_logs') || '[]')
+      securityLogs: JSON.parse(localStorage.getItem('tito_security_logs') || '[]'),
+      messages: JSON.parse(localStorage.getItem('tito_messages') || '[]')
     };
   }
 
@@ -104,6 +105,7 @@ export class RobotStorage {
     if (this.data.userName) localStorage.setItem('tito_userName', this.data.userName);
     localStorage.setItem('tito_known_faces', JSON.stringify(this.data.knownFaces));
     localStorage.setItem('tito_security_logs', JSON.stringify(this.data.securityLogs));
+    localStorage.setItem('tito_messages', JSON.stringify(this.data.messages || []))
   }
 
   async saveToFile() {

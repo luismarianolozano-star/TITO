@@ -92,6 +92,8 @@ export class RobotBrain {
     ];
   }
 
+   
+
   // Normaliza el texto quitando tildes y signos para comparar mejor
   normalize(text) {
     return text
@@ -124,6 +126,11 @@ export class RobotBrain {
       return { text: res.text, emotion: res.emotion, action: null };
     }
 
+     if (input.includes("calculo") || input.includes("matematicas") || input.includes("cuentas")) {
+      const res = await this.games.start("math");
+      return { text: res.text, emotion: res.emotion, action: null };
+    }
+
     if (input.includes("simon dice") || input.includes("juego de colores")) {
       const res =await this.games.start("simon");
       return { text: res.text, emotion: res.emotion, action: null };
@@ -146,6 +153,20 @@ export class RobotBrain {
       const res =await this.games.start("menu");
       return { text: res.text, emotion: res.emotion, action: null };
     }
+
+        // Habilidad dinámica: Dejar recados ("deja un mensaje para Maria...", "deja un recado para todos...")
+    const msgMatch = input.match(/(?:deja|guarda|anota)\s+(?:un\s+)?(?:mensaje|recado)\s+para\s+([a-z]+)\s+(.+)/);
+    if (msgMatch && msgMatch.at(1) && msgMatch.at(2)) {
+      const target = msgMatch.at(1).trim();
+      const content = msgMatch.at(2).trim();
+      return {
+        text: "", // Lo responderá messages.addMessage()
+        emotion: "happy",
+        action: null,
+        newMessage: { target, content, sender: activeUser }
+      };
+    }
+
 
      // 1. Aprender rostro (detecta varias formas de pedirlo y toma siempre la última palabra como nombre)
     if (
@@ -341,7 +362,7 @@ export class RobotBrain {
     }
 
     // Detener música ("para la musica", "deten la musica", "silencio")
-    if (input.includes("para la musica") || input.includes("parar musica") || input.includes("deten la musica") || input.includes("apaga la musica")) {
+    if (input.includes("para la musica") || input.includes("silencio") || input.includes("silenciar")|| input.includes("parar musica") || input.includes("deten la musica") || input.includes("apaga la musica")) {
       return {
         text: "Música detenida.",
         emotion: "neutral",
@@ -422,29 +443,79 @@ export class RobotBrain {
     }
 
 
-    // 6. Buscar en la base de datos de conocimiento
-    for (const item of this.knowledgeBase) {
-      const matched = item.keywords.some(keyword => input.includes(keyword));
-      if (matched) {
-        const randomFn = item.responses[Math.floor(Math.random() * item.responses.length)];
-        return {
-          text: randomFn(),
-          emotion: item.emotion,
-          action: item.action
-        };
+   // 15. Base de conocimiento general
+for (const item of this.knowledgeBase) {
+if (item.keywords.some(keyword => input.includes(keyword))) {
+const randomFn = item.responses.at(Math.floor(Math.random() * item.responses.length));
+return { text: randomFn(activeUser), emotion: item.emotion, action: item.action };
+}
+}
+// 16. Sugerencias inteligentes si no entendió
+return {
+text: this.suggestSimilarCommands(input),
+emotion: "surprised",
+action: null
+};
+}
+
+  
+      // Busca comandos parecidos según palabras clave de lo que dijiste
+  suggestSimilarCommands(input) {
+    const catalog = [
+      {
+        tags: ["luz", "luces", "prende", "enciende", "apaga", "casa", "esp"],
+        suggestion: "Para controlar luces puedes decir: Enciende la luz, o Apaga la luz."
+      },
+      {
+        tags: ["cara", "rostro", "conoceme", "quien", "recuerda", "soy", "nombre"],
+        suggestion: "Sobre reconocimiento puedes decir: Recuerda mi cara, soy Luis, o ¿Quién soy?"
+      },
+      {
+        tags: ["alarma", "vigilancia", "intruso", "foto", "fotos", "seguridad", "paso"],
+        suggestion: "En vigilancia puedes decir: Activar alarma, ¿Hubo alguna alarma?, o Muestra las fotos."
+      },
+      {
+        tags: ["mensaje", "recado", "avisa", "dile", "deja", "nota"],
+        suggestion: "Para dejar avisos di: Deja un mensaje para María, y luego el recado."
+      },
+      {
+        tags: ["musica", "cancion", "canciones", "banda", "radio", "escuchar", "volumen", "suena", "tema"],
+        suggestion: "Para música prueba decir: Pon canciones de Soda Stereo, Pon Aspen, o Sube el volumen."
+      },
+      {
+        tags: ["noticia", "noticias", "diario", "clarin", "paso", "deporte", "economia", "politica"],
+        suggestion: "Para noticias di: Dime las noticias, o Noticias de deportes."
+      },
+      {
+        tags: ["clima", "tiempo", "llover", "lluvia", "temperatura", "grados", "frio", "calor", "manana", "finde"],
+        suggestion: "Sobre el clima pregunta: ¿Cómo está el clima?, o ¿Cómo estará el fin de semana?"
+      },
+      {
+        tags: ["jugar", "juego", "juguemos", "aburrido", "trivia", "simon", "numero", "dado", "moneda", "piedra", "calculo"],
+        suggestion: "Para jugar puedes decir: Juguemos a la trivia, Simón dice, o Reto de cálculo."
+      },
+      {
+        tags: ["temporizador", "alarma", "tiempo", "minuto", "segundo", "cuenta", "avisame"],
+        suggestion: "Para medir tiempo di: Pon un temporizador de 5 minutos."
+      },
+      {
+        tags: ["que", "quien", "busca", "explica", "significa", "enciclopedia", "wikipedia", "sabes"],
+        suggestion: "Para buscar información pregunta: ¿Qué es un agujero negro?, o ¿Quién fue Favaloro?"
       }
+    ];
+
+    // Buscar si alguna palabra de lo que dijiste coincide con alguna categoría
+    const words = input.split(" ");
+    const match = catalog.find(item => 
+      item.tags.some(tag => words.includes(tag) || input.includes(tag))
+    );
+
+    if (match) {
+      return `No entendí exactamente esa orden. ${match.suggestion}`;
     }
 
-    // 7. Respuesta por defecto si no entendió
-    const fallbacks = [
-      "Mmm, no estoy seguro de cómo responder a eso todavía.",
-      "Escuché mi nombre, pero esa frase no está en mi base de datos.",
-      "Todavía estoy aprendiendo. Prueba pedirme la hora, un chiste o que encienda la luz."
-    ];
-    return {
-      text: fallbacks[Math.floor(Math.random() * fallbacks.length)],
-      emotion: "surprised",
-      action: null
-    };
+    return "No estoy seguro de qué hacer con eso. Puedes tocar el botón de Opciones arriba a la derecha para ver todo lo que sé hacer.";
   }
-}
+
+  }
+    

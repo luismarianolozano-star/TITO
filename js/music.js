@@ -21,7 +21,11 @@ export class RobotMusic {
     this.playlist = [...this.defaultPlaylist];
 
     // Pasar automáticamente al siguiente tema cuando termine el actual
-    this.audio.addEventListener('ended', () => this.next());
+    this.audio.addEventListener('ended', () => {
+      if (this.isPlaying) {
+        this.next();
+      }
+    });
   }
 
   initAnalyzer() {
