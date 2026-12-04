@@ -31,6 +31,15 @@ export class RobotVision {
     }
   }
 
+  stop() {
+    this.isRunning = false;
+    if (this.video && this.video.srcObject) {
+      this.video.srcObject.getTracks().forEach(track => track.stop());
+      this.video.srcObject = null;
+    }
+    console.log("📷 Cámara apagada para ahorrar batería y CPU.");
+  }
+
   processLoop() {
     if (!this.isRunning) return;
 

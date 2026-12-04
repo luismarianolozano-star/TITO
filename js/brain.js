@@ -33,8 +33,8 @@ export class RobotBrain {
       {
         keywords: ["quien eres", "que eres", "tu nombre", "presentate"],
         responses: [
-          () => "Soy Tito, tu asistente robótico personal creado en JavaScript y conectado a un ESP32.",
-          () => "Me llamo Tito. Soy un robot con emociones y control de hardware."
+          () => "Soy " + this.getBotName() + ", tu asistente robótico personal creado en JavaScript y conectado a un ESP32.",
+          () => "Me llamo " + this.getBotName() + ". Soy un robot con emociones y control de hardware."
         ],
         emotion: "surprised",
         action: null
@@ -104,9 +104,28 @@ export class RobotBrain {
       .trim();
   }
 
+  // Lee el nombre configurado en ⚙️ Opciones (por defecto "Tito")
+  getBotName() {
+    try {
+      const config = JSON.parse(localStorage.getItem('tito_config'));
+      const rawName = config?.wakeWord || "tito";
+      return rawName.charAt(0).toUpperCase() + rawName.slice(1);
+    } catch {
+      return "Tito";
+    }
+  }
+
   async think(rawInput, currentPerson = null) {
     const input = this.normalize(rawInput);
     const activeUser = currentPerson || this.memory.userName;
+
+    // Encender / Apagar cámara por voz
+    if (input.includes("enciende la camara") || input.includes("activa la camara") || input.includes("prende la camara") || input.includes("mirame")) {
+      return { text: "Encendiendo cámara.", emotion: "surprised", action: null, cameraCommand: "on" };
+    }
+    if (input.includes("apaga la camara") || input.includes("desactiva la camara") || input.includes("deja de mirar")) {
+      return { text: "Cámara apagada.", emotion: "neutral", action: null, cameraCommand: "off" };
+    }
 
     // 1. Si hay un juego activo en curso, procesar el turno primero
     if (this.games.isPlaying()) {
@@ -195,7 +214,8 @@ export class RobotBrain {
         text: `Quédate quieto mirando a la cámara un segundo, ${nameToLearn}...`,
         emotion: "surprised",
         action: null,
-        learnFaceName: nameToLearn
+        learnFaceName: nameToLearn,
+        autoCam: true
       };
     }
     
@@ -253,7 +273,9 @@ export class RobotBrain {
         return {
           text: `¡Claro! Te estoy viendo ahora mismo, eres ${currentPerson}.`,
           emotion: "happy",
-          action: null
+          action: null,
+          checkWhoAmI: true,
+          autoCam: true
         };
       } else {
         return {

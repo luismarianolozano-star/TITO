@@ -88,7 +88,15 @@ const vision = new RobotVision((normX, normY) => {
 });
 
 
-
+// Función auxiliar que enciende la cámara y carga modelos solo si estaba apagada
+async function ensureCameraOn() {
+  if (!vision.isRunning) {
+    await vision.start();
+    await faceId.loadModels();
+    // Dar 1.5 segundos para que la lente enfoque y detecte
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
 
 document.getElementById('btnStartCam').addEventListener('click', async (e) => {
   const ok = await vision.start();
@@ -167,11 +175,46 @@ document.getElementById('btnStartCam').addEventListener('click', async (e) => {
 });
 
 const ear = new RobotEar(
-  "tito",
+  savedConfig.wakeWord, // <-- Antes decía "tito"
   async (command) => {
     // Pasamos 'faceId.currentPerson' al cerebro para que sepa con quién habla
     const decision = await brain.think(command, faceId.currentPerson);
     titoSpeak(decision.text, decision.emotion);
+
+
+    // 1. Prender o apagar cámara manualmente por voz
+    if (decision.cameraCommand === "on") {
+      await ensureCameraOn();
+      return;
+    }
+    if (decision.cameraCommand === "off") {
+      vision.stop();
+      return;
+    }
+
+    // 2. Si le pediste que memorice tu cara: prende cámara, guarda y luego la apaga sola
+    if (decision.learnFaceName) {
+      await ensureCameraOn();
+      const result = await faceId.learnFace(decision.learnFaceName);
+      titoSpeak(result.msg, result.ok ? "happy" : "surprised");
+      
+      // Apagar cámara a los 5 segundos si no está en modo vigilancia
+      setTimeout(() => { if (!security.isArmed) vision.stop(); }, 5000);
+      return;
+    }
+
+    // 3. Si le preguntaste "¿quién soy?": prende cámara, te mira, responde y apaga cámara
+    if (decision.checkWhoAmI) {
+      await ensureCameraOn();
+      const who = faceId.currentPerson;
+      if (who) {
+        titoSpeak(`¡Claro! Te estoy viendo ahora mismo, eres ${who}.`, "happy");
+      } else {
+        titoSpeak("No te reconozco todavía. Dime: Tito, recuerda mi cara, soy, y tu nombre.", "surprised");
+      }
+      setTimeout(() => { if (!security.isArmed) vision.stop(); }, 5000);
+      return;
+    }
 
     // 3. Si le pediste que memorice tu rostro
     if (decision.learnFaceName) {
@@ -352,6 +395,7 @@ document.getElementById('btnSaveSettings').addEventListener('click', () => {
     wakeWord: (inpWakeWord.value.trim() || "tito").toLowerCase()
   };
   localStorage.setItem('tito_config', JSON.stringify(savedConfig));
+  ear.wakeWord = savedConfig.wakeWord;
   settingsModal.style.display = "none";
   
   // Recargar para aplicar nueva IP o palabra clave limpiamente

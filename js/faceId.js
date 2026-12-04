@@ -159,6 +159,6 @@ export class RobotFaceID {
           this.currentPerson = null;
         }
       }
-    }, 1500);
+    }, 3500);
   }
 }
